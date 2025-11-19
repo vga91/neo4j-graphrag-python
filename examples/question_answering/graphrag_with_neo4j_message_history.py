@@ -5,17 +5,18 @@ Requires OPENAI_API_KEY to be in the env var.
 """
 
 import neo4j
-from neo4j_graphrag.embeddings.openai import OpenAIEmbeddings
+from neo4j_graphrag.embeddings.mistral import MistralAIEmbeddings
 from neo4j_graphrag.generation import GraphRAG
-from neo4j_graphrag.llm import OpenAILLM
+from neo4j_graphrag.llm import MistralAILLM
 from neo4j_graphrag.message_history import Neo4jMessageHistory
 from neo4j_graphrag.retrievers import VectorCypherRetriever
-
+from neo4j_graphrag.indexes import create_fulltext_index, create_vector_index
+import os
 # Define database credentials
-URI = "neo4j+s://demo.neo4jlabs.com"
-AUTH = ("recommendations", "recommendations")
-DATABASE = "recommendations"
-INDEX = "moviePlotsEmbedding"
+URI = "bolt://localhost:7687"
+AUTH = ("neo4j", "apoc12345")
+DATABASE = "neo4j"
+INDEX = "documentEmbeddings"
 
 
 driver = neo4j.GraphDatabase.driver(
@@ -23,28 +24,33 @@ driver = neo4j.GraphDatabase.driver(
     auth=AUTH,
 )
 
-embedder = OpenAIEmbeddings()
+embedder = MistralAIEmbeddings(api_key=os.getenv("MISTRAL_API_KEY"))
+print('embedder created', embedder)
+
+create_vector_index(driver, name=INDEX, label="Chunk", embedding_property="embedding", dimensions=1024, similarity_fn="cosine")
 
 retriever = VectorCypherRetriever(
     driver,
+    # _embedding_dimension=384,
     index_name=INDEX,
-    retrieval_query="""
-        WITH node as movie, score
-        CALL(movie) {
-            MATCH (movie)<-[:ACTED_IN]-(p:Person)
-            RETURN collect(p.name) as actors
-        }
-        CALL(movie) {
-            MATCH (movie)<-[:DIRECTED]-(p:Person)
-            RETURN collect(p.name) as directors
-        }
-        RETURN movie.title as title, movie.plot as plot, movie.year as year, actors, directors
-    """,
+    retrieval_query="RETURN node.text as content",
+    # retrieval_query="""
+    #     WITH node as movie, score
+    #     CALL(movie) {
+    #         MATCH (movie)<-[:ACTED_IN]-(p:Person)
+    #         RETURN collect(p.name) as actors
+    #     }
+    #     CALL(movie) {
+    #         MATCH (movie)<-[:DIRECTED]-(p:Person)
+    #         RETURN collect(p.name) as directors
+    #     }
+    #     RETURN movie.title as title, movie.plot as plot, movie.year as year, actors, directors
+    # """,
     embedder=embedder,
     neo4j_database=DATABASE,
 )
 
-llm = OpenAILLM(model_name="gpt-4o", model_params={"temperature": 0})
+llm = MistralAILLM(model_name="mistral-small-latest", model_params={"temperature": 0}, api_key=os.getenv("MISTRAL_API_KEY"))
 
 rag = GraphRAG(
     retriever=retriever,
@@ -53,11 +59,18 @@ rag = GraphRAG(
 
 history = Neo4jMessageHistory(session_id="123", driver=driver, window=10)
 
+# questions = [
+#     "Who is Hermione?",
+#     "Who wins the Quidditch match against Slytherin?",
+#     "Who encounters Lockhart?",
+# ]
+
 questions = [
-    "Who starred in the Apollo 13 movies?",
-    "Who was its director?",
-    "In which year was this movie released?",
+    "Who is Hermione?",
+    "Who wins the Quidditch match against Slytherin?",
+    "Who encounters Lockhart?",
 ]
+
 
 for question in questions:
     result = rag.search(

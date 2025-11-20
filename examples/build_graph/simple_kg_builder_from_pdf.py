@@ -11,15 +11,16 @@ import asyncio
 from pathlib import Path
 
 import neo4j
-from neo4j_graphrag.embeddings import OpenAIEmbeddings
+from neo4j_graphrag.embeddings.mistral import MistralAIEmbeddings
 from neo4j_graphrag.experimental.pipeline.kg_builder import SimpleKGPipeline
 from neo4j_graphrag.experimental.pipeline.pipeline import PipelineResult
 from neo4j_graphrag.llm import LLMInterface
-from neo4j_graphrag.llm import OpenAILLM
+from neo4j_graphrag.llm import MistralAILLM
+import os
 
 # Neo4j db infos
-URI = "neo4j://localhost:7687"
-AUTH = ("neo4j", "password")
+URI = "bolt://localhost:7687"
+AUTH = ("neo4j", "apoc12345")
 DATABASE = "neo4j"
 
 
@@ -46,7 +47,7 @@ async def define_and_run_pipeline(
     kg_builder = SimpleKGPipeline(
         llm=llm,
         driver=neo4j_driver,
-        embedder=OpenAIEmbeddings(),
+        embedder=MistralAIEmbeddings(api_key=os.getenv("MISTRAL_API_KEY")),
         schema={
             "node_types": NODE_TYPES,
             "relationship_types": RELATIONSHIP_TYPES,
@@ -63,8 +64,9 @@ async def define_and_run_pipeline(
 
 
 async def main() -> PipelineResult:
-    llm = OpenAILLM(
-        model_name="gpt-4o",
+    llm = MistralAILLM(
+        api_key=os.getenv("MISTRAL_API_KEY"),
+        model_name="mistral-small-latest",
         model_params={
             "max_tokens": 2000,
             "response_format": {"type": "json_object"},
@@ -72,7 +74,7 @@ async def main() -> PipelineResult:
     )
     with neo4j.GraphDatabase.driver(URI, auth=AUTH) as driver:
         res = await define_and_run_pipeline(driver, llm)
-    await llm.async_client.close()
+    # await llm.async_client.close()
     return res
 
 

@@ -20,9 +20,9 @@ from haystack.components.embedders import SentenceTransformersTextEmbedder, Sent
 from neo4j_haystack import Neo4jDocumentStore, Neo4jEmbeddingRetriever
 import os
 
-# -----------------------------
+
 # Neo4j config
-# -----------------------------
+
 URI = "bolt://localhost:7687"
 AUTH = ("neo4j", "apoc12345")
 DATABASE = "neo4j"
@@ -41,9 +41,9 @@ PATTERNS = [
     ("Organization", "LED_BY", "Person"),
 ]
 
-# -----------------------------
-# STEP 1: Create KG with GraphRAG
-# -----------------------------
+
+# GraphRAG: Create KG
+
 async def create_kg(driver: neo4j.Driver, llm: LLMInterface):
     kg_builder = SimpleKGPipeline(
         llm=llm,
@@ -60,9 +60,9 @@ async def create_kg(driver: neo4j.Driver, llm: LLMInterface):
     print("Knowledge Graph created in Neo4j!")
     return result
 
-# -----------------------------
-# STEP 2: Setup Haystack DocumentStore pointing to Neo4j
-# -----------------------------
+
+# Haystack: Setup DocumentStore pointing to Neo4j
+
 def setup_document_store():
     document_store = Neo4jDocumentStore(
         url=URI,
@@ -74,9 +74,9 @@ def setup_document_store():
     )
     return document_store
 
-# -----------------------------
-# STEP 3: Embed chunks from GraphRAG and write to Neo4j
-# -----------------------------
+
+# Haystack: Embed chunks from GraphRAG and write to Neo4j
+
 def ingest_chunks_into_haystack(document_store: Neo4jDocumentStore, chunks: List[str]):
     documents = [Document(content=text) for text in chunks]
 
@@ -87,9 +87,9 @@ def ingest_chunks_into_haystack(document_store: Neo4jDocumentStore, chunks: List
     document_store.write_documents(documents_with_embeddings.get("documents"))
     print(f"Written {document_store.count_documents()} documents to Neo4j")
 
-# -----------------------------
-# STEP 4: Setup Haystack Pipeline
-# -----------------------------
+
+# Haystack: Setup Pipeline
+
 def build_pipeline(document_store: Neo4jDocumentStore):
     pipeline = Pipeline()
     text_embedder = SentenceTransformersTextEmbedder(model="sentence-transformers/all-MiniLM-L6-v2")
@@ -100,26 +100,26 @@ def build_pipeline(document_store: Neo4jDocumentStore):
     pipeline.connect("text_embedder.embedding", "retriever.query_embedding")
     return pipeline
 
-# -----------------------------
+
 # MAIN ASYNC FLOW
-# -----------------------------
+
 async def main():
-    # 1️⃣ LLM for GraphRAG ingestion
+    # LLM for GraphRAG ingestion
     llm = MistralAILLM(
         api_key=os.getenv("MISTRAL_API_KEY"),
         model_name="mistral-small-latest",
         model_params={"max_tokens": 2000, "response_format": {"type": "json_object"}}
     )
 
-    # 2️⃣ Connect to Neo4j
+    # Connect to Neo4j
     with neo4j.GraphDatabase.driver(URI, auth=AUTH) as driver:
         # Create Knowledge Graph
         await create_kg(driver, llm)
 
-    # 3️⃣ Setup Haystack DocumentStore
+    # Setup Haystack DocumentStore
     document_store = setup_document_store()
 
-    # 4️⃣ Ingest chunks from GraphRAG into Haystack
+    # Ingest chunks from GraphRAG into Haystack
     # For simplicity, we simulate chunks here; in real case, extract from GraphRAG nodes
     simulated_chunks = [
         "Hermione Granger is a student at Hogwarts.",
@@ -128,10 +128,10 @@ async def main():
     ]
     ingest_chunks_into_haystack(document_store, simulated_chunks)
 
-    # 5️⃣ Build RAG pipeline
+    # Build RAG pipeline
     pipeline = build_pipeline(document_store)
 
-    # 6️⃣ Query RAG
+    # Query RAG
     questions = [
         "Who is Hermione?",
         "Who wins the Quidditch match against Slytherin?",
@@ -156,8 +156,11 @@ async def main():
             print("No documents retrieved")
         print("="*60)
 
-# -----------------------------
+        # result
+        
+
+
 # RUN ASYNC MAIN
-# -----------------------------
+
 if __name__ == "__main__":
     asyncio.run(main())

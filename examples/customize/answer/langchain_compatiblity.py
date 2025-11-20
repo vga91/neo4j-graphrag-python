@@ -10,12 +10,17 @@ from langchain_openai.chat_models import ChatOpenAI
 from langchain_openai.embeddings import OpenAIEmbeddings
 from neo4j_graphrag.generation import GraphRAG
 from neo4j_graphrag.retrievers import VectorCypherRetriever
+from langchain_mistralai import ChatMistralAI
+from langchain_mistralai import MistralAIEmbeddings
+from neo4j_graphrag.indexes import create_fulltext_index, create_vector_index
+# from neo4j_graphrag.embeddings.mistral import MistralAIEmbeddings
+import os
 
 # Define database credentials
-URI = "neo4j+s://demo.neo4jlabs.com"
-AUTH = ("recommendations", "recommendations")
-DATABASE = "recommendations"
-INDEX = "moviePlotsEmbedding"
+URI = "bolt://localhost:7687/"
+AUTH = ("neo4j", "apoc12345")
+DATABASE = "neo4j"
+INDEX = "documentEmbeddings"
 
 
 driver = neo4j.GraphDatabase.driver(
@@ -23,7 +28,11 @@ driver = neo4j.GraphDatabase.driver(
     auth=AUTH,
 )
 
-embedder = OpenAIEmbeddings(model="text-embedding-ada-002")
+create_vector_index(driver, name=INDEX, label="Chunk", embedding_property="embedding", dimensions=1024, similarity_fn="cosine")
+
+embedder = MistralAIEmbeddings(model="mistral-embed")
+# embedder = MistralAIEmbeddings(api_key=os.getenv("MISTRAL_API_KEY"))
+print('embedder created', embedder)
 
 retriever = VectorCypherRetriever(
     driver,
@@ -33,7 +42,7 @@ retriever = VectorCypherRetriever(
     neo4j_database=DATABASE,
 )
 
-llm = ChatOpenAI(model="gpt-4o", temperature=0)
+llm = ChatMistralAI(model="mistral-small-latest", temperature=0)
 
 rag = GraphRAG(
     retriever=retriever,
